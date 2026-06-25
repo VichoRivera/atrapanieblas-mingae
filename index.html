@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Atrapanieblas · Recorrido del agua protegido del sol</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;900&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --niebla:#cdd9de;
+    --agua:#1fb6c1;
+    --agua-claro:#5fe3d6;
+    --tierra:#c9b893;
+    --subsuelo:#6e5a41;
+    --estructura:#262c33;
+    --tinta:#0e161b;
+    --panel:rgba(14,22,27,.86);
+    --panel-borde:rgba(255,255,255,.08);
+    --texto:#eef4f5;
+    --texto-tenue:#9fb0b6;
+    --accent:#22d3c5;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;background:#aebfc7;font-family:"Inter",system-ui,sans-serif;color:var(--texto)}
+  #scene{position:fixed;inset:0;touch-action:none;
+    background:radial-gradient(120% 120% at 50% 12%,#eaf1f3 0%,#c4d4da 46%,#9fb4bc 100%)}
+  canvas{display:block}
+
+  /* ---- header ---- */
+  .header{position:fixed;top:0;left:0;right:0;padding:18px 20px 0;
+    display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;z-index:6}
+  .eyebrow{font-family:"Archivo",sans-serif;font-weight:700;letter-spacing:.34em;
+    font-size:11px;color:var(--agua);text-transform:uppercase;margin-bottom:2px}
+  .title{font-family:"Archivo",sans-serif;font-weight:900;font-size:clamp(30px,8vw,52px);
+    line-height:.92;color:var(--tinta);letter-spacing:-.02em}
+  .subtitle{font-size:13px;color:#3a4a51;margin-top:6px;max-width:240px;font-weight:500}
+  .hint{font-size:12px;color:#48595f;text-align:right;font-weight:500;line-height:1.5;max-width:170px}
+  .hint b{color:var(--tinta);font-weight:600}
+
+  /* ---- control rail ---- */
+  .rail{position:fixed;right:14px;top:108px;
+    display:flex;flex-direction:column;gap:9px;z-index:8;align-items:flex-end}
+  .btn{display:flex;align-items:center;gap:9px;padding:11px 15px;border-radius:13px;border:none;
+    background:var(--panel);border:1px solid var(--panel-borde);color:var(--texto);
+    font-family:"Inter";font-size:14px;font-weight:600;cursor:pointer;backdrop-filter:blur(12px);
+    -webkit-backdrop-filter:blur(12px);transition:transform .15s,border-color .2s,background .2s;white-space:nowrap}
+  .btn:active{transform:scale(.95)}
+  .btn .dot{width:8px;height:8px;border-radius:50%;background:#4a5862;transition:background .2s,box-shadow .2s}
+  .btn.on{border-color:var(--accent)}
+  .btn.on .dot{background:var(--accent);box-shadow:0 0 9px var(--accent)}
+
+  /* ---- floating 3d labels (informativas, no bloquean el arrastre) ---- */
+  .label{position:fixed;transform:translate(-50%,-50%);z-index:4;pointer-events:none;
+    display:flex;align-items:center;gap:7px;padding:6px 11px 6px 6px;border-radius:999px;
+    background:var(--panel);border:1px solid var(--panel-borde);backdrop-filter:blur(10px);
+    -webkit-backdrop-filter:blur(10px);font-size:12px;font-weight:600;color:var(--texto);
+    white-space:nowrap;transition:opacity .25s,border-color .2s;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+  .label .num{font-family:"Archivo";font-weight:900;font-size:11px;width:20px;height:20px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;background:rgba(34,211,197,.16);color:var(--accent)}
+  .label.active{border-color:var(--accent)}
+  .label.dim{opacity:.28}
+
+  /* ---- bottom dock ---- */
+  .dock{position:fixed;left:0;right:0;bottom:0;z-index:7;padding:0 12px 14px;
+    display:flex;flex-direction:column;gap:10px;pointer-events:none;
+    transition:transform .38s cubic-bezier(.2,.8,.2,1),opacity .3s}
+  .dock.hidden{transform:translateY(130%);opacity:0;pointer-events:none}
+
+  .reopen{position:fixed;bottom:16px;left:50%;z-index:8;
+    transform:translateX(-50%) translateY(160%);
+    padding:11px 20px;border-radius:999px;border:1px solid var(--accent);
+    background:var(--panel);color:var(--texto);font-family:"Inter";font-size:14px;font-weight:600;
+    cursor:pointer;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+    box-shadow:0 6px 24px rgba(0,0,0,.25);transition:transform .38s cubic-bezier(.2,.8,.2,1)}
+  .reopen.show{transform:translateX(-50%) translateY(0)}
+  .reopen:active{transform:translateX(-50%) scale(.95)}
+  .detail{pointer-events:auto;position:relative;background:var(--panel);border:1px solid var(--panel-borde);
+    border-radius:18px;padding:16px 17px;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+    box-shadow:0 -4px 30px rgba(0,0,0,.22);max-width:560px;margin:0 auto;width:100%;
+    transition:transform .35s cubic-bezier(.2,.8,.2,1),opacity .3s}
+  .detail .d-close{position:absolute;top:12px;right:12px;width:32px;height:32px;border-radius:10px;
+    border:1px solid var(--panel-borde);background:rgba(255,255,255,.07);color:var(--texto);
+    font-size:17px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;
+    transition:background .2s}
+  .detail .d-close:active{background:rgba(255,255,255,.16)}
+  .detail .d-top{display:flex;align-items:center;gap:11px;margin-bottom:8px}
+  .detail .d-num{font-family:"Archivo";font-weight:900;font-size:14px;width:30px;height:30px;border-radius:9px;
+    display:flex;align-items:center;justify-content:center;background:rgba(34,211,197,.15);color:var(--accent);flex-shrink:0}
+  .detail .d-name{font-family:"Archivo";font-weight:700;font-size:17px;letter-spacing:-.01em}
+  .detail .d-role{font-size:11px;color:var(--accent);font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+  .detail .d-body{font-size:13.5px;line-height:1.5;color:var(--texto-tenue)}
+  .detail .d-body b{color:var(--texto);font-weight:600}
+  .detail .d-tag{display:inline-block;margin-top:9px;font-size:11px;color:var(--texto-tenue);
+    background:rgba(255,255,255,.05);border:1px solid var(--panel-borde);padding:3px 9px;border-radius:7px}
+
+  .chips{pointer-events:auto;display:flex;gap:8px;overflow-x:auto;padding:2px 2px 4px;
+    max-width:560px;margin:0 auto;width:100%;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:9px 13px;border-radius:12px;
+    background:var(--panel);border:1px solid var(--panel-borde);color:var(--texto);cursor:pointer;
+    font-size:13px;font-weight:600;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    transition:border-color .2s,background .2s}
+  .chip .c-num{font-family:"Archivo";font-weight:900;font-size:11px;color:var(--accent)}
+  .chip.active{border-color:var(--accent);background:rgba(34,211,197,.12)}
+
+  /* ---- loader ---- */
+  #loader{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    background:#c4d4da;z-index:20;transition:opacity .5s;flex-direction:column;gap:14px}
+  #loader.hidden{opacity:0;pointer-events:none}
+  .spin{width:34px;height:34px;border:3px solid rgba(14,22,27,.15);border-top-color:var(--tinta);
+    border-radius:50%;animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  #loader span{font-family:"Archivo";font-weight:700;letter-spacing:.2em;font-size:12px;color:var(--tinta);text-transform:uppercase}
+
+  @media (max-width:560px){
+    .subtitle{display:none}
+    .hint{max-width:130px;font-size:11px}
+    .rail{top:96px}
+    .btn{padding:10px 13px;font-size:13px}
+  }
+  @media (prefers-reduced-motion:reduce){.spin{animation:none}}
+</style>
+</head>
+<body>
+<div id="scene"></div>
+
+<div class="header">
+  <div>
+    <div class="eyebrow">Agua de niebla</div>
+    <h1 class="title">Atrapanieblas</h1>
+    <p class="subtitle">Colector cónico apto para avifauna · humedal urbano, ribera del Mapocho — Talagante</p>
+  </div>
+  <div class="hint"><b>Arrastra</b> para girar<br><b>Pellizca</b> para acercar</div>
+</div>
+
+<div class="rail">
+  <button class="btn" id="btnSub"><span class="dot"></span>Ver subsuelo</button>
+  <button class="btn" id="btnFlow"><span class="dot"></span>Flujo de agua</button>
+  <button class="btn" id="btnView">Vista general</button>
+  <button class="btn" id="btnSpin"><span class="dot"></span>Girar</button>
+</div>
+
+<div class="dock" id="dock">
+  <div class="detail" id="detail"></div>
+  <div class="chips" id="chips"></div>
+</div>
+
+<button class="reopen" id="reopen">▲ Componentes</button>
+
+<div id="loader"><div class="spin"></div><span>Cargando modelo</span></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* ============================================================
+   ATRAPANIEBLAS — Sistema híbrido verde-azul anti-evaporación
+   Proyecto Eco-catalizadores · Fundación Mingae · Río Mapocho
+   ============================================================ */
+
+const COMPONENTS = [
+  { id:'malla', num:'01', name:'Colector cónico apto avifauna', role:'Captación · diseño seguro para aves',
+    pos:[0,5.2,0],
+    body:'Rediseño tras la retroalimentación: el panel plano de malla Raschel se reemplaza por un <b>colector cónico de malla hexagonal</b>. Al ser un volumen y no una superficie plana invisible, las aves lo perciben y lo esquivan, reduciendo el riesgo de colisión en el humedal. Capta niebla <b>en todas las direcciones</b> (sin depender del viento) e incorpora <b>bandas y baliza anticolisión</b> de alta visibilidad.',
+    tag:'Responde al criterio de avifauna del humedal' },
+  { id:'canaleta', num:'02', name:'Canaleta perimetral cerrada', role:'Anti-evaporación · captación',
+    pos:[2.4,1.7,1.2],
+    body:'El agua escurre por el cono hasta una canaleta <b>circular tapada</b> en su base. Al no quedar expuesta al sol ni al viento desde el primer instante, se elimina la pérdida en el punto donde tradicionalmente empieza la evaporación.',
+    tag:'Primera barrera térmica del recorrido' },
+  { id:'tuberia', num:'03', name:'Tubería enterrada', role:'Anti-evaporación · transporte',
+    pos:[4.6,-1.4,0],
+    body:'La conducción baja y se entierra de inmediato. El agua viaja <b>a la sombra y en fresco</b>, por gravedad, sin contacto con la radiación solar. Cero evaporación durante el transporte hacia el almacenamiento.',
+    tag:'Conducción por gravedad, sin energía' },
+  { id:'estanque', num:'04', name:'Estanque enterrado aislado', role:'Anti-evaporación · almacenamiento',
+    pos:[10,-2.4,0],
+    body:'El corazón de la solución. Estanque <b>enterrado, aislado térmicamente y con tapa</b>: la inercia térmica del suelo mantiene el agua fría y la cubierta bloquea el sol. Resuelve la hipótesis clave del Hito 2 — proteger el recurso captado durante las altas temperaturas de la zona central.',
+    tag:'Responde a la hipótesis ajustada del informe' },
+  { id:'riego', num:'05', name:'Riego subsuperficial', role:'Anti-evaporación · entrega',
+    pos:[14,-0.5,-1],
+    body:'Goteo <b>enterrado bajo la superficie</b> que entrega el agua directamente a la zona radicular. Frente al riego superficial, reduce a casi cero la evaporación en el último tramo y sostiene la densidad de plantación del método Miyawaki.',
+    tag:'Compatible con plantación Miyawaki densa' },
+  { id:'mulch', num:'06', name:'Acolchado y plantación', role:'Retención de humedad',
+    pos:[18,1.0,1.5],
+    body:'Anillo de <b>mulch orgánico</b> en la base de cada planta nativa: reduce la evaporación del suelo, conserva humedad y suprime malezas. Cierra el ciclo aportando a la restauración ecológica de la ribera y al ODS 15.',
+    tag:'Último eslabón del recorrido del agua' },
+];
+
+const $ = s => document.querySelector(s);
+window.addEventListener('error',e=>{
+  const d=document.createElement('div');
+  d.style.cssText='position:fixed;left:10px;right:10px;bottom:10px;z-index:99;background:#3a1414;color:#fff;padding:10px 12px;border-radius:10px;font:13px/1.4 system-ui;white-space:pre-wrap';
+  d.textContent='⚠ '+(e.message||e.error||'error');
+  document.body.appendChild(d);
+});
+let scene, camera, renderer, raf;
+const clock = new THREE.Clock();
+
+// ---- renderer / camera / scene ----
+const host = $('#scene');
+renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+host.appendChild(renderer.domElement);
+
+scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xc4d4da, 30, 78);
+
+camera = new THREE.PerspectiveCamera(50, window.innerWidth/window.innerHeight, 0.1, 200);
+const target = new THREE.Vector3(8, -0.3, 7);
+
+// ---- lights ----
+scene.add(new THREE.HemisphereLight(0xeaf2f5, 0x6e5a41, 0.95));
+const sun = new THREE.DirectionalLight(0xfff4e0, 1.05);
+sun.position.set(-12, 18, 10);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 60;
+sun.shadow.camera.left=-25; sun.shadow.camera.right=25;
+sun.shadow.camera.top=25; sun.shadow.camera.bottom=-25;
+sun.shadow.bias = -0.0004;
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0xbcd0db, 0.35);
+fill.position.set(15, 8, -10); scene.add(fill);
+
+// ---- materials ----
+const matEarth = new THREE.MeshStandardMaterial({ color:0xc9b893, roughness:1 });
+const matSoil  = new THREE.MeshStandardMaterial({ color:0x6e5a41, roughness:1, transparent:true, opacity:1 });
+const matFrame = new THREE.MeshStandardMaterial({ color:0x262c33, roughness:.5, metalness:.4 });
+const matPipe  = new THREE.MeshStandardMaterial({ color:0x33424b, roughness:.6, metalness:.2 });
+const matWater = new THREE.MeshStandardMaterial({ color:0x1fb6c1, roughness:.15, metalness:.1, transparent:true, opacity:.85, emissive:0x0a4d52, emissiveIntensity:.4 });
+const matTank  = new THREE.MeshStandardMaterial({ color:0x2c3942, roughness:.5, metalness:.3 });
+const matInsul = new THREE.MeshStandardMaterial({ color:0x8a9aa3, roughness:.9 });
+const matMulch = new THREE.MeshStandardMaterial({ color:0x6b4f33, roughness:1 });
+const matTrunk = new THREE.MeshStandardMaterial({ color:0x5b4128, roughness:1 });
+const matLeaf  = new THREE.MeshStandardMaterial({ color:0x3e7a4e, roughness:.9 });
+const matLeaf2 = new THREE.MeshStandardMaterial({ color:0x4f9460, roughness:.9 });
+const matShrub = new THREE.MeshStandardMaterial({ color:0x6e7c4a, roughness:1 });
+
+// fog-mesh fabric texture (raschel grid)
+function meshTexture(){
+  const c = document.createElement('canvas'); c.width=c.height=128;
+  const x = c.getContext('2d');
+  x.clearRect(0,0,128,128);
+  x.strokeStyle='rgba(20,26,30,.85)'; x.lineWidth=2;
+  for(let i=0;i<=128;i+=7){ x.beginPath();x.moveTo(i,0);x.lineTo(i,128);x.stroke();
+    x.beginPath();x.moveTo(0,i);x.lineTo(128,i);x.stroke(); }
+  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(14,5);
+  return t;
+}
+const matFabric = new THREE.MeshStandardMaterial({ map:meshTexture(), transparent:true, alphaTest:.05, side:THREE.DoubleSide, roughness:.9, color:0x3a4248, opacity:.92 });
+
+// malla hexagonal para el colector cónico (apto avifauna)
+function hexTexture(){
+  const c=document.createElement('canvas'); c.width=c.height=128; const x=c.getContext('2d');
+  x.clearRect(0,0,128,128); x.strokeStyle='rgba(22,28,32,.85)'; x.lineWidth=2;
+  const s=13, h=s*Math.sqrt(3);
+  function hex(cx,cy){ x.beginPath();
+    for(let i=0;i<6;i++){ const a=Math.PI/180*(60*i-30), px=cx+s*Math.cos(a), py=cy+s*Math.sin(a);
+      i?x.lineTo(px,py):x.moveTo(px,py); } x.closePath(); x.stroke(); }
+  for(let col=-1;col<13;col++) for(let row=-1;row<13;row++) hex(col*s*1.5, row*h+(col%2?h/2:0));
+  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(6,3); return t;
+}
+const matCone   = new THREE.MeshStandardMaterial({ map:hexTexture(), transparent:true, alphaTest:.03, side:THREE.DoubleSide, roughness:.9, color:0x39424a, opacity:.95 });
+const matMarker = new THREE.MeshStandardMaterial({ color:0xff8a3d, roughness:.6, emissive:0x5a2a00, emissiveIntensity:.25 });
+
+// ---- relieve: ribera sur del río Mapocho, Talagante (valle aluvial) ----
+const lerp=(a,b,t)=>a+(b-a)*t;
+const smooth=t=>t*t*(3-2*t);
+// ondulación natural de la terraza
+function terrRelief(wx,wz){
+  return 0.55*Math.sin(wx*0.18+0.5)*Math.cos(wz*0.16)
+       + 0.30*Math.sin(wx*0.07+wz*0.05)
+       + 0.20*Math.cos(wz*0.30+1.0);
+}
+// 0 = pad plano bajo las estructuras, sube a 1 en 3 m
+function padMask(wx,wz){
+  const mx=Math.max(0,Math.max(-9-wx,wx-13));
+  const mz=Math.max(0,Math.max(-7-wz,wz-4.5));
+  return smooth(Math.min(1,Math.hypot(mx,mz)/3));
+}
+function terrNoise(wx,wz){ return terrRelief(wx,wz)*padMask(wx,wz); }
+const RIVER_Y=-1.7;
+function heightAt(wx,wz){
+  if(wz<=5)  return terrNoise(wx,wz);                                    // terraza (sistema + plantación)
+  if(wz<=8){ const t=smooth((wz-5)/3); return lerp(terrNoise(wx,5),-1.95,t); } // talud / orilla sur
+  if(wz<=14){ const d=(wz-11)/3.4; return -2.1+0.3*d*d; }                // cauce del Mapocho
+  if(wz<=18){ const t=smooth((wz-14)/4); return lerp(-1.95,0.5,t); }     // talud / orilla norte
+  return 0.5+terrNoise(wx,wz)*0.7;                                       // terraza norte (lomas)
+}
+const terrGeo=new THREE.PlaneGeometry(64,46,128,92);
+terrGeo.rotateX(-Math.PI/2);
+{ const p=terrGeo.attributes.position;
+  for(let i=0;i<p.count;i++){ p.setY(i, heightAt(p.getX(i)+8, p.getZ(i)+6)); }
+  terrGeo.computeVertexNormals();
+}
+const ground=new THREE.Mesh(terrGeo, matEarth);
+ground.position.set(8,0,6); ground.receiveShadow=true; scene.add(ground);
+matEarth.transparent=true;
+// subsuelo SÓLO bajo la terraza (no invade el cauce del río)
+const soil=new THREE.Mesh(new THREE.BoxGeometry(60,5,20), matSoil);
+soil.position.set(8,-3.3,-5); scene.add(soil);
+
+// ---- río Mapocho ----
+const matRiver=new THREE.MeshStandardMaterial({ color:0x3a86a0, roughness:.18, metalness:.2,
+  transparent:true, opacity:.9, emissive:0x10454f, emissiveIntensity:.3 });
+const riverGeo=new THREE.PlaneGeometry(64,7.6,90,12); riverGeo.rotateX(-Math.PI/2);
+const river=new THREE.Mesh(riverGeo, matRiver); river.position.set(8,RIVER_Y,11); scene.add(river);
+const riverBase=Float32Array.from(riverGeo.attributes.position.array);
+// playa de áridos (antiguo balneario)
+const matSand=new THREE.MeshStandardMaterial({ color:0xd9cba4, roughness:1 });
+const shore=new THREE.Mesh(new THREE.PlaneGeometry(64,2.4), matSand); shore.rotateX(-Math.PI/2);
+shore.position.set(8,-1.5,7.5); shore.receiveShadow=true; scene.add(shore);
+
+// ---- silueta de montañas del valle (contexto Talagante) ----
+const matMtn=new THREE.MeshStandardMaterial({ color:0x93a8b4, roughness:1 });
+function mtn(x,z,r,h){ const m=new THREE.Mesh(new THREE.ConeGeometry(r,h,5),matMtn);
+  m.position.set(x,h/2-2.2,z); m.rotation.y=Math.random()*6; return m; }
+[[-22,-26,14,9],[6,-31,18,13],[34,-25,15,8],[42,18,16,10],[-28,16,13,7]].forEach(a=>scene.add(mtn(...a)));
+
+// ============ COLECTOR CÓNICO APTO PARA AVIFAUNA ============
+// (rediseño: forma volumétrica cónica + malla hexagonal + marcadores anticolisión;
+//  reemplaza el panel plano de malla Raschel, peligroso para aves en el humedal)
+function strut(a,b,r,mat){
+  const len=a.distanceTo(b);
+  const c=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,7),mat);
+  c.position.copy(a).add(b).multiplyScalar(.5);
+  c.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), b.clone().sub(a).normalize());
+  c.castShadow=true; return c;
+}
+const cap = new THREE.Group(); scene.add(cap);
+const BASE_Y=1.6, APEX_Y=6.0, R=2.6;                  // geometría del cono
+const apex=new THREE.Vector3(0,APEX_Y-0.2,0);
+// mástil central
+cap.add(strut(new THREE.Vector3(0,0,0), new THREE.Vector3(0,APEX_Y,0), 0.1, matFrame));
+// superficie de malla cónica (hexagonal), captación omnidireccional
+const cone=new THREE.Mesh(new THREE.ConeGeometry(R,APEX_Y-BASE_Y,40,1,true), matCone);
+cone.position.set(0,(BASE_Y+APEX_Y)/2,0); cap.add(cone);
+// 6 costillas estructurales (trama hexagonal) + 3 patas de apoyo
+for(let i=0;i<6;i++){ const a=i/6*Math.PI*2;
+  cap.add(strut(new THREE.Vector3(Math.cos(a)*R,BASE_Y,Math.sin(a)*R), apex, 0.04, matFrame)); }
+for(let i=0;i<3;i++){ const a=i/3*Math.PI*2+0.5;
+  cap.add(strut(new THREE.Vector3(Math.cos(a)*R,BASE_Y,Math.sin(a)*R),
+                new THREE.Vector3(Math.cos(a)*(R+0.9),0,Math.sin(a)*(R+0.9)), 0.07, matFrame)); }
+// marcadores anticolisión visibles para las aves (bandas + baliza superior)
+function radiusAt(y){ return R*(APEX_Y-y)/(APEX_Y-BASE_Y); }
+[2.7,4.0].forEach(y=>{ const ring=new THREE.Mesh(new THREE.TorusGeometry(radiusAt(y),0.05,8,32),matMarker);
+  ring.rotation.x=Math.PI/2; ring.position.y=y; cap.add(ring); });
+const beacon=new THREE.Mesh(new THREE.SphereGeometry(0.18,12,12),matMarker); beacon.position.copy(apex); cap.add(beacon);
+
+// ---- canaleta perimetral cerrada (anti-evaporación) ----
+const gutter=new THREE.Group();
+gutter.add(new THREE.Mesh(new THREE.TorusGeometry(R,0.17,10,40),matPipe));      // canal
+const gtop=new THREE.Mesh(new THREE.TorusGeometry(R,0.1,8,40),matFrame); gtop.position.y=0.13; gutter.add(gtop); // tapa
+gutter.position.set(0,BASE_Y,0); gutter.traverse(o=>o.castShadow=true); scene.add(gutter);
+
+// ---- bajante + tubería enterrada hacia el estanque ----
+const down = new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.16,3.4,12), matPipe);
+down.position.set(2.6,-0.05,0.2); down.castShadow=true; scene.add(down);
+const bend = new THREE.Mesh(new THREE.SphereGeometry(0.2,12,12), matPipe);
+bend.position.set(2.6,-1.65,0.15); scene.add(bend);
+const buried = new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.16,7.2,12), matPipe);
+buried.rotation.z=Math.PI/2; buried.position.set(6.1,-1.9,0); scene.add(buried);
+
+// ---- estanque enterrado aislado (buried insulated tank) ----
+const tank = new THREE.Group();
+const insul = new THREE.Mesh(new THREE.CylinderGeometry(2.05,2.05,2.6,24), matInsul);
+const shell = new THREE.Mesh(new THREE.CylinderGeometry(1.85,1.85,2.5,24), matTank);
+const lid   = new THREE.Mesh(new THREE.CylinderGeometry(2.1,2.1,0.18,24), matFrame); lid.position.y=1.35;
+const wbody = new THREE.Mesh(new THREE.CylinderGeometry(1.7,1.7,2.0,24), matWater); wbody.position.y=-0.15;
+tank.add(insul,shell,wbody,lid);
+tank.position.set(10,-2.45,0); tank.traverse(o=>o.castShadow=true); scene.add(tank);
+// pipe from tank to irrigation
+const out = new THREE.Mesh(new THREE.CylinderGeometry(0.14,0.14,4.2,10), matPipe);
+out.rotation.z=Math.PI/2.3; out.position.set(12.4,-1.9,0.7); scene.add(out);
+
+// ---- vegetación ordenada: plantación Miyawaki + ribera ----
+function setOnGround(obj,x,z){ obj.position.set(x, heightAt(x,z), z); }
+function tree(x,z,s,leaf){
+  const g=new THREE.Group();
+  const tr=new THREE.Mesh(new THREE.CylinderGeometry(0.07*s,0.1*s,0.9*s,7),matTrunk); tr.position.y=0.45*s; tr.castShadow=true; g.add(tr);
+  const c1=new THREE.Mesh(new THREE.SphereGeometry(0.45*s,9,9),leaf); c1.position.y=1.05*s; c1.castShadow=true;
+  const c2=new THREE.Mesh(new THREE.SphereGeometry(0.32*s,9,9),matLeaf2); c2.position.set(0.24*s,0.85*s,0.1*s); c2.castShadow=true;
+  g.add(c1,c2);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(0.45*s,0.12*s,6,16),matMulch); ring.rotation.x=Math.PI/2; ring.position.y=0.05; g.add(ring);
+  setOnGround(g,x,z); return g;
+}
+function shrub(x,z,s,mat){
+  const g=new THREE.Group();
+  const b=new THREE.Mesh(new THREE.SphereGeometry(0.4*s,8,8),mat); b.scale.y=0.8; b.position.y=0.3*s; b.castShadow=true; g.add(b);
+  setOnGround(g,x,z); return g;
+}
+const irrGroup=new THREE.Group(); scene.add(irrGroup);
+// rejilla Miyawaki: filas ordenadas en el talud, capas alternadas (dosel / arbusto)
+const ROWS=[-1.5,0.3,2.1,3.8], COLS=[13.5,15.4,17.3,19.2,21.1,23];
+const headZ=ROWS[0]-0.5, headLen=COLS[COLS.length-1]-COLS[0]+1;
+const header=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1,headLen,8),matPipe);
+header.rotation.z=Math.PI/2; header.position.set((COLS[0]+COLS[COLS.length-1])/2,-0.9,headZ); scene.add(header);
+let layer=0;
+ROWS.forEach((z,ri)=>COLS.forEach((x)=>{
+  const jx=x+(Math.random()-.5)*0.4, jz=z+(Math.random()-.5)*0.4; layer++;
+  if(layer%3===0) irrGroup.add(shrub(jx,jz,0.9+Math.random()*0.3,matShrub));
+  else irrGroup.add(tree(jx,jz,(ri<2?1.0:0.8)+Math.random()*0.3, layer%2?matLeaf:matLeaf2));
+  // gotero subsuperficial desde el header
+  const a=new THREE.Vector3(jx,-0.9,headZ), b=new THREE.Vector3(jx,heightAt(jx,jz)-0.2,jz);
+  const len=a.distanceTo(b);
+  const ln=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,len,5),matPipe);
+  ln.position.copy(a).add(b).multiplyScalar(.5);
+  ln.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),b.clone().sub(a).normalize());
+  scene.add(ln);
+}));
+// ribera: sauces sobre el talud
+const matWillow=new THREE.MeshStandardMaterial({ color:0x7fae5a, roughness:.9 });
+function willow(x,z,s){
+  const g=new THREE.Group();
+  const tr=new THREE.Mesh(new THREE.CylinderGeometry(0.12*s,0.18*s,1.6*s,8),matTrunk); tr.position.y=0.8*s; tr.castShadow=true; g.add(tr);
+  for(let k=0;k<5;k++){ const a=k/5*Math.PI*2;
+    const d=new THREE.Mesh(new THREE.SphereGeometry(0.5*s,8,8),matWillow); d.scale.set(0.7,1.3,0.7);
+    d.position.set(Math.cos(a)*0.5*s,1.5*s,Math.sin(a)*0.5*s); d.castShadow=true; g.add(d); }
+  const top=new THREE.Mesh(new THREE.SphereGeometry(0.7*s,9,9),matWillow); top.position.y=1.9*s; g.add(top);
+  setOnGround(g,x,z); return g;
+}
+[[10,5.6],[15,5.4],[20,5.8],[25,5.5],[4,5.7]].forEach(([x,z])=>scene.add(willow(x,z,0.9+Math.random()*0.3)));
+// ribera: totora / juncos en la orilla
+const matReed=new THREE.MeshStandardMaterial({ color:0x9bb35e, roughness:.9 });
+function reeds(x,z){
+  const g=new THREE.Group();
+  for(let k=0;k<9;k++){ const bl=new THREE.Mesh(new THREE.CylinderGeometry(0.015,0.03,1.0+Math.random()*0.6,4),matReed);
+    bl.position.set((Math.random()-.5)*0.7,0.5,(Math.random()-.5)*0.7); bl.rotation.z=(Math.random()-.5)*0.3; g.add(bl); }
+  g.position.set(x,heightAt(x,z),z); return g;
+}
+[[8,7.6],[12,7.8],[17,7.7],[22,7.9],[26,7.6],[3,7.7],[19,14.2],[24,14.3]].forEach(([x,z])=>scene.add(reeds(x,z)));
+// terraza: matorral nativo seco (espino / quillay)
+[[-10,-6],[-6,-2],[-2,-7],[2,-5],[6,-8],[9,-4],[-12,1],[-8,3]].forEach(([x,z])=>scene.add(shrub(x,z,0.8+Math.random()*0.4,matShrub)));
+// avifauna del humedal (siluetas en vuelo)
+const matBird=new THREE.MeshStandardMaterial({ color:0x2b3338, roughness:1 });
+function bird(x,y,z,s){ const g=new THREE.Group();
+  [-1,1].forEach(d=>{ const w=new THREE.Mesh(new THREE.BoxGeometry(1.1*s,0.05*s,0.28*s),matBird);
+    w.position.x=d*0.5*s; w.rotation.z=d*0.5; g.add(w); });
+  g.position.set(x,y,z); g.rotation.y=Math.random()*6; return g; }
+[[-7,8,15,1],[-2,9,19,0.8],[4,8.4,16,1.1],[12,9.6,21,0.9],[20,8.8,17,0.85]].forEach(a=>scene.add(bird(...a)));
+
+// ============ WATER FLOW PARTICLES ============
+const path = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0.5,3.8,1.2), new THREE.Vector3(1.4,2.4,1.6),   // escurre por la malla del cono
+  new THREE.Vector3(2.4,1.6,0.6), new THREE.Vector3(2.6,1.4,0.2),   // canaleta perimetral
+  new THREE.Vector3(2.6,-1.3,0.2), new THREE.Vector3(2.6,-1.8,0.1), // bajante
+  new THREE.Vector3(6,-1.9,0), new THREE.Vector3(9.4,-2.0,0),       // tubería enterrada
+  new THREE.Vector3(10,-2.4,0), new THREE.Vector3(11.6,-2.2,0.3),   // estanque
+  new THREE.Vector3(13.6,-1.2,1.0), new THREE.Vector3(14,-1.0,1.5), // riego subsuperficial
+  new THREE.Vector3(15.5,-0.6,2.5)
+]);
+const N=46;
+const pGeo=new THREE.BufferGeometry();
+pGeo.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(N*3),3));
+const pMat=new THREE.PointsMaterial({ color:0x5fe3d6, size:0.26, transparent:true, opacity:.95,
+  depthWrite:false, blending:THREE.AdditiveBlending });
+const drops=new THREE.Points(pGeo,pMat); drops.visible=false; scene.add(drops);
+let flowT=0;
+function updateFlow(dt){
+  flowT=(flowT+dt*0.06)%1;
+  const arr=pGeo.attributes.position.array;
+  for(let i=0;i<N;i++){
+    const t=(flowT+i/N)%1;
+    const p=path.getPoint(t);
+    arr[i*3]=p.x; arr[i*3+1]=p.y; arr[i*3+2]=p.z;
+  }
+  pGeo.attributes.position.needsUpdate=true;
+}
+
+// ============ CUSTOM ORBIT CONTROLS (mouse + touch) ============
+const sph = new THREE.Spherical(32, 1.28, 0.80);
+const sphT = { r:32, phi:1.28, theta:0.80 };
+let dragging=false, lastX=0, lastY=0, pinchD=0, spinning=false;
+let downX=0, downY=0, moved=false;
+const dock=$('#dock'), reopenBtn=$('#reopen');
+function setPanel(show){
+  dock.classList.toggle('hidden',!show);
+  reopenBtn.classList.toggle('show',!show);
+}
+reopenBtn.addEventListener('click',()=>{ generalView(); setPanel(true); });
+// tap on the 3D background (no drag) hides the panel so the model is fully visible
+function endTap(){ if(!moved && !dock.classList.contains('hidden')){ generalView(); setPanel(false); } }
+function applyCam(){
+  sph.radius += (sphT.r-sph.radius)*0.12;
+  sph.phi    += (sphT.phi-sph.phi)*0.12;
+  sph.theta  += (sphT.theta-sph.theta)*0.12;
+  sph.phi=Math.max(0.25,Math.min(1.45,sph.phi));
+  const p=new THREE.Vector3().setFromSpherical(sph).add(target);
+  camera.position.copy(p); camera.lookAt(target);
+}
+const el=renderer.domElement;
+el.addEventListener('mousedown',e=>{dragging=true;moved=false;lastX=downX=e.clientX;lastY=downY=e.clientY;});
+window.addEventListener('mouseup',()=>{dragging=false;endTap();});
+window.addEventListener('mousemove',e=>{
+  if(!dragging)return;
+  if(Math.abs(e.clientX-downX)+Math.abs(e.clientY-downY)>6) moved=true;
+  sphT.theta-=(e.clientX-lastX)*0.006; sphT.phi-=(e.clientY-lastY)*0.006;
+  lastX=e.clientX;lastY=e.clientY;
+});
+el.addEventListener('wheel',e=>{e.preventDefault();sphT.r=Math.max(9,Math.min(52,sphT.r+e.deltaY*0.02));},{passive:false});
+el.addEventListener('touchstart',e=>{
+  if(e.touches.length===1){dragging=true;moved=false;lastX=downX=e.touches[0].clientX;lastY=downY=e.touches[0].clientY;}
+  else if(e.touches.length===2){dragging=false;moved=true;pinchD=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);}
+},{passive:false});
+el.addEventListener('touchmove',e=>{
+  e.preventDefault();
+  if(e.touches.length===1&&dragging){
+    if(Math.abs(e.touches[0].clientX-downX)+Math.abs(e.touches[0].clientY-downY)>6) moved=true;
+    sphT.theta-=(e.touches[0].clientX-lastX)*0.006; sphT.phi-=(e.touches[0].clientY-lastY)*0.006;
+    lastX=e.touches[0].clientX;lastY=e.touches[0].clientY;
+  }else if(e.touches.length===2){
+    const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+    sphT.r=Math.max(9,Math.min(52,sphT.r-(d-pinchD)*0.05)); pinchD=d;
+  }
+},{passive:false});
+el.addEventListener('touchend',e=>{dragging=false; if(e.touches.length===0) endTap();});
+
+// ============ HTML LABELS ============
+const labels=[];
+COMPONENTS.forEach(c=>{
+  const d=document.createElement('div'); d.className='label';
+  d.innerHTML=`<span class="num">${c.num}</span>${c.name}`;
+  d.addEventListener('click',()=>select(c.id));
+  document.body.appendChild(d);
+  labels.push({c,el:d,v:new THREE.Vector3(...c.pos)});
+});
+function updateLabels(){
+  labels.forEach(l=>{
+    const p=l.v.clone().project(camera);
+    const behind=p.z>1;
+    const x=(p.x*0.5+0.5)*window.innerWidth;
+    const y=(-p.y*0.5+0.5)*window.innerHeight;
+    l.el.style.left=x+'px'; l.el.style.top=y+'px';
+    l.el.style.display=behind?'none':'flex';
+  });
+}
+
+// ============ UI: chips + detail ============
+const chips=$('#chips');
+COMPONENTS.forEach(c=>{
+  const b=document.createElement('div'); b.className='chip'; b.dataset.id=c.id;
+  b.innerHTML=`<span class="c-num">${c.num}</span>${c.name}`;
+  b.addEventListener('click',()=>select(c.id));
+  chips.appendChild(b);
+});
+function renderDetail(c){
+  $('#detail').innerHTML=`
+    <button class="d-close" id="dClose" aria-label="Ocultar panel y ver el modelo">✕</button>
+    <div class="d-top"><div class="d-num">${c.num}</div>
+      <div><div class="d-name">${c.name}</div><div class="d-role">${c.role}</div></div></div>
+    <div class="d-body">${c.body}</div>
+    <span class="d-tag">${c.tag}</span>`;
+  $('#dClose').addEventListener('click',()=>{ generalView(); setPanel(false); });
+}
+let current=null;
+function select(id){
+  const c=COMPONENTS.find(x=>x.id===id); if(!c)return;
+  current=id; renderDetail(c); setPanel(true);
+  document.querySelectorAll('.chip').forEach(ch=>ch.classList.toggle('active',ch.dataset.id===id));
+  labels.forEach(l=>{l.el.classList.toggle('active',l.c.id===id);l.el.classList.toggle('dim',l.c.id!==id);});
+  // focus camera on component without losing sight of the whole prototype
+  target.lerp(new THREE.Vector3(c.pos[0],Math.max(c.pos[1],0),c.pos[2]),1);
+  sphT.r=Math.max(15,Math.min(sphT.r,19));
+  if(['tuberia','estanque','riego'].includes(id)) setSub(true);
+}
+
+// ============ BUTTONS ============
+let subOn=false, flowOn=false;
+function setSub(v){
+  subOn=v; $('#btnSub').classList.toggle('on',v);
+  matEarth.opacity=v?0.18:1; ground.castShadow=!v;
+}
+$('#btnSub').addEventListener('click',()=>setSub(!subOn));
+$('#btnFlow').addEventListener('click',()=>{
+  flowOn=!flowOn; drops.visible=flowOn; $('#btnFlow').classList.toggle('on',flowOn);
+});
+$('#btnSpin').addEventListener('click',()=>{
+  spinning=!spinning; $('#btnSpin').classList.toggle('on',spinning);
+});
+function generalView(){
+  target.set(8,-0.3,7); sphT.r=32; sphT.phi=1.28; sphT.theta=0.80;
+  setSub(false); current=null;
+  document.querySelectorAll('.chip').forEach(c=>c.classList.remove('active'));
+  labels.forEach(l=>{l.el.classList.remove('active');l.el.classList.remove('dim');});
+  $('#detail').innerHTML=`
+    <div class="d-top"><div class="d-num">↺</div>
+      <div><div class="d-name">Ribera sur del Mapocho</div><div class="d-role">Humedal urbano · colector apto avifauna</div></div></div>
+    <div class="d-body">El atrapanieblas plano se rediseñó como un <b>colector cónico de malla hexagonal</b>, seguro para las aves del humedal, que capta la humedad y la conduce <b>protegida del sol</b> hasta la plantación Miyawaki que restaura el talud junto al río. Toca un componente para ver el detalle.</div>
+    <span class="d-tag">Toca el fondo o ✕ para ocultar este panel</span>`;
+}
+$('#btnView').addEventListener('click',()=>{ generalView(); setPanel(true); });
+
+// ============ ANIMATE ============
+function animate(){
+  raf=requestAnimationFrame(animate);
+  const dt=clock.getDelta();
+  if(spinning) sphT.theta+=dt*0.25;
+  applyCam();
+  if(flowOn) updateFlow(dt);
+  // gentle water shimmer in tank
+  wbody.material.emissiveIntensity=0.35+Math.sin(clock.elapsedTime*2)*0.12;
+  // river surface ripple
+  { const rp=riverGeo.attributes.position, te=clock.elapsedTime;
+    for(let i=0;i<rp.count;i++){ const x=riverBase[i*3], z=riverBase[i*3+2];
+      rp.setY(i, Math.sin(x*0.4+te*1.2)*0.06 + Math.cos(z*0.7+te)*0.04); }
+    rp.needsUpdate=true; }
+  updateLabels();
+  renderer.render(scene,camera);
+}
+window.addEventListener('resize',()=>{
+  camera.aspect=window.innerWidth/window.innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth,window.innerHeight);
+});
+
+// init — modelo a pantalla completa; el panel se abre con la pestaña inferior
+generalView();
+setPanel(false);
+animate();
+setTimeout(()=>$('#loader').classList.add('hidden'),500);
+</script>
+</body>
+</html>
